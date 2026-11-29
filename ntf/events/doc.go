@@ -85,7 +85,9 @@ overlap in subjects.
 source names the component that published an event. It is service for the
 instance and node events, which the ntf service publishes. It is agent for the
 shaping, capture and toxic events, which a network agent publishes. It is chaos
-for the chaos events, which a chaos engine publishes. backend is reserved.
+for the chaos events, which a chaos engine publishes. It is runs for the events
+ntf-server's runs service publishes, whose types this package does not define.
+backend is reserved.
 source_seq counts from 1 per instance and source with no gaps, so a reader sees
 one source's order directly and a dropped event shows as a gap.
 
