@@ -44,6 +44,8 @@ const (
 	SourceBackend Source = "backend"
 	// SourceChaos is a chaos engine.
 	SourceChaos Source = "chaos"
+	// SourceRuns is ntf-server's runs service.
+	SourceRuns Source = "runs"
 )
 
 // Category is the group of kinds an event belongs to, the second to last

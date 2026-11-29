@@ -364,6 +364,33 @@ func TestSchemasRefuseAndAllow(t *testing.T) {
 	}
 }
 
+// TestSchemasSources checks every event schema lists every source, runs among
+// them, so a reader checking an event against the base schema accepts it, and
+// refuses a source none of them name.
+func TestSchemasSources(t *testing.T) {
+	v := newSchemaValidator(t)
+
+	sources := []Source{SourceService, SourceAgent, SourceBackend, SourceChaos, SourceRuns}
+	for _, e := range examples() {
+		t.Run(e.EventType()+"/"+e.EventAction(), func(t *testing.T) {
+			b := e.EventBase()
+			for _, source := range sources {
+				b.Source = source
+				err := Validate(e, v)
+				if err != nil {
+					t.Errorf("source %s refused: %v", source, err)
+				}
+			}
+
+			b.Source = "nope"
+			err := Validate(e, v)
+			if !errors.Is(err, ErrInvalidEvent) {
+				t.Errorf("unknown source: got %v, want ErrInvalidEvent", err)
+			}
+		})
+	}
+}
+
 func TestValidateNeedsValidator(t *testing.T) {
 	err := Validate(examples()[0], nil)
 	if !errors.Is(err, ErrNoValidator) {

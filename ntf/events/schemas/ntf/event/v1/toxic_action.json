@@ -44,7 +44,8 @@
         "service",
         "agent",
         "backend",
-        "chaos"
+        "chaos",
+        "runs"
       ]
     },
     "source_seq": {
