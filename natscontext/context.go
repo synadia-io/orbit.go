@@ -39,16 +39,14 @@ type nscCreds struct {
 }
 
 type Settings struct {
-	Name                string `json:"name,omitempty"`
-	Description         string `json:"description"`
-	URL                 string `json:"url"`
-	nscUrl              string
-	SocksProxy          string `json:"socks_proxy"`
-	Token               string `json:"token"`
-	User                string `json:"user"`
-	Password            string `json:"password"`
-	Creds               string `json:"creds"`
-	nscCreds            string
+	Name                string   `json:"name,omitempty"`
+	Description         string   `json:"description"`
+	URL                 string   `json:"url"`
+	SocksProxy          string   `json:"socks_proxy"`
+	Token               string   `json:"token"`
+	User                string   `json:"user"`
+	Password            string   `json:"password"`
+	Creds               string   `json:"creds"`
 	NKey                string   `json:"nkey"`
 	Cert                string   `json:"cert"`
 	Key                 string   `json:"key"`
@@ -307,12 +305,12 @@ func (c *context) resolveNscLookup() error {
 		return fmt.Errorf("could not parse nsc output: %s", err)
 	}
 
-	if result.UserCreds != "" {
-		c.config.nscCreds = result.UserCreds
+	if c.config.Creds == "" && result.UserCreds != "" {
+		c.config.Creds = result.UserCreds
 	}
 
-	if len(result.Operator.Service) > 0 {
-		c.config.nscUrl = strings.Join(result.Operator.Service, ",")
+	if c.config.URL == "" && len(result.Operator.Service) > 0 {
+		c.config.URL = strings.Join(result.Operator.Service, ",")
 	}
 
 	return nil
