@@ -2,11 +2,14 @@ package test
 
 import (
 	"encoding/json"
+	"fmt"
 	"github.com/nats-io/nats-server/v2/server"
 	natsserver "github.com/nats-io/nats-server/v2/test"
 	"github.com/nats-io/nats.go"
 	"github.com/synadia-io/orbit.go/natscontext"
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -63,6 +66,71 @@ func TestContext(t *testing.T) {
 	if nfo.Data.Connections[0].Name != "unit tests" {
 		t.Fatalf("invalid connection name: %q", nfo.Data.Connections[0].Name)
 	}
+}
+
+func TestContextNscLookup(t *testing.T) {
+	t.Run("nsc fills url and creds", func(t *testing.T) {
+		srv := RunServerOnPort(-1)
+		defer srv.Shutdown()
+
+		nscCreds := filepath.Join(t.TempDir(), "missing.creds")
+		installNscStub(t, srv.ClientURL(), nscCreds)
+		ctxFile := writeContextFile(t, natscontext.Settings{NSCLookup: "nsc://O/A/U"})
+
+		_, _, err := natscontext.Connect(ctxFile)
+		if err == nil || !strings.Contains(err.Error(), nscCreds) {
+			t.Fatalf("expected connect to fail reading %s, got: %v", nscCreds, err)
+		}
+	})
+
+	t.Run("context overrides nsc", func(t *testing.T) {
+		srv, _ := RunServerWithConfig("testdata/server.conf")
+		defer srv.Shutdown()
+
+		installNscStub(t, "nats://127.0.0.1:1", "/nsc/user.creds")
+		ctxFile := writeContextFile(t, natscontext.Settings{
+			NSCLookup: "nsc://O/A/U",
+			URL:       srv.ClientURL(),
+			User:      "test",
+			Password:  "s3cret",
+			Creds:     "/context/user.creds",
+		})
+
+		nc, settings, err := natscontext.Connect(ctxFile)
+		if err != nil {
+			t.Fatalf("connecting to nats server failed: %v", err)
+		}
+		defer nc.Close()
+
+		if settings.Creds != "/context/user.creds" {
+			t.Fatalf("invalid creds: %q", settings.Creds)
+		}
+	})
+}
+
+func installNscStub(t *testing.T, url string, creds string) {
+	t.Helper()
+
+	nscDir := t.TempDir()
+	nscStub := fmt.Sprintf("#!/bin/sh\necho '{\"user_creds\":%q,\"operator\":{\"service\":[%q]}}'\n", creds, url)
+	err := os.WriteFile(filepath.Join(nscDir, "nsc"), []byte(nscStub), 0o755)
+	if err != nil {
+		t.Fatalf("writing nsc stub failed: %v", err)
+	}
+	t.Setenv("PATH", nscDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+func writeContextFile(t *testing.T, ctxSettings natscontext.Settings) string {
+	t.Helper()
+
+	ctxJSON, _ := json.Marshal(ctxSettings)
+	ctxFile := filepath.Join(t.TempDir(), "nsc_lookup.json")
+	err := os.WriteFile(ctxFile, ctxJSON, 0o600)
+	if err != nil {
+		t.Fatalf("writing context file failed: %v", err)
+	}
+
+	return ctxFile
 }
 
 ////////////////////////////////////////////////////////////////////////////////
