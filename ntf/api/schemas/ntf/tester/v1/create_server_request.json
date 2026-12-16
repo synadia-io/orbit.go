@@ -70,6 +70,14 @@
       "type": "boolean",
       "description": "Fronts the server's client listener with an agent proxy so toxics can act on it"
     },
+    "monitoring": {
+      "type": "string",
+      "enum": [
+        "http",
+        "https"
+      ],
+      "description": "Opens the monitoring endpoint on the server on a reserved port, http or https, none when absent"
+    },
     "wait_jetstream": {
       "type": "number",
       "maximum": 300,

@@ -50,6 +50,14 @@
           "toxics": {
             "type": "boolean",
             "description": "Whether the instance was created with toxics"
+          },
+          "monitoring": {
+            "type": "string",
+            "enum": [
+              "http",
+              "https"
+            ],
+            "description": "The scheme of the monitoring endpoint the instance was created with, http or https, absent without monitoring"
           }
         },
         "type": "object"

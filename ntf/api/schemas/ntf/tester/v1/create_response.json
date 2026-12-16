@@ -39,7 +39,7 @@
               "type": "integer"
             },
             "type": "object",
-            "description": "Further ports by listener name, such as cluster and trace"
+            "description": "Further ports by listener name, such as cluster, websocket, trace or http"
           },
           "url": {
             "type": "string",
@@ -56,6 +56,10 @@
           "trace_url": {
             "type": "string",
             "description": "The URL of the server's capture proxy, set client-side from the trace port"
+          },
+          "monitor_url": {
+            "type": "string",
+            "description": "The URL of the server's monitoring endpoint, set client-side from the http or https port"
           },
           "version": {
             "type": "string",

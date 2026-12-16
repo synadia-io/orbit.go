@@ -968,6 +968,70 @@ func TestCreateRequestWaitSchema(t *testing.T) {
 	}
 }
 
+// TestCreateRequestMonitoringSchema proves every create schema accepts
+// monitoring of http or https and refuses any other value. An empty one is
+// refused too, though the Go types never send it: omitempty drops it, so the
+// test injects it into the marshaled request.
+func TestCreateRequestMonitoringSchema(t *testing.T) {
+	v := newSchemaValidator(t)
+
+	kinds := []struct {
+		typ string
+		req func(monitoring string) any
+	}{
+		{TypeCreateServerRequest, func(monitoring string) any {
+			return CreateServerRequest{Monitoring: monitoring}
+		}},
+		{TypeCreateClusterRequest, func(monitoring string) any {
+			return CreateClusterRequest{Servers: 3, Monitoring: monitoring}
+		}},
+		{TypeCreateSuperClusterRequest, func(monitoring string) any {
+			return CreateSuperClusterRequest{Clusters: 2, Servers: 2, Monitoring: monitoring}
+		}},
+	}
+
+	tests := []struct {
+		name       string
+		monitoring string
+		valid      bool
+	}{
+		{"http", MonitoringHTTP, true},
+		{"https", MonitoringHTTPS, true},
+		{"empty", "", false},
+		{"uppercase", "HTTP", false},
+		{"unknown scheme", "ftp", false},
+	}
+
+	for _, kind := range kinds {
+		for _, tt := range tests {
+			t.Run(kind.typ+"/"+tt.name, func(t *testing.T) {
+				var req any = kind.req(tt.monitoring)
+				if tt.monitoring == "" {
+					data, err := json.Marshal(req)
+					if err != nil {
+						t.Fatal(err)
+					}
+					fields := map[string]any{}
+					err = json.Unmarshal(data, &fields)
+					if err != nil {
+						t.Fatal(err)
+					}
+					fields["monitoring"] = ""
+					req = fields
+				}
+
+				err := v.validate(req, kind.typ)
+				if tt.valid && err != nil {
+					t.Errorf("refused: %v", err)
+				}
+				if !tt.valid && err == nil {
+					t.Error("accepted, want a refusal")
+				}
+			})
+		}
+	}
+}
+
 // TestCreateRequestsWithoutNamesSendNoNewFields proves a create that uses
 // none of the name fields or the cluster list sends none of them, nor any
 // other field a service from before them would refuse, so it still validates

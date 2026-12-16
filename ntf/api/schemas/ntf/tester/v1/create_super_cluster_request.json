@@ -111,6 +111,14 @@
       "type": "boolean",
       "description": "Sends every route, every gateway and every node's clients through agent proxies so toxics can act on them"
     },
+    "monitoring": {
+      "type": "string",
+      "enum": [
+        "http",
+        "https"
+      ],
+      "description": "Opens the monitoring endpoint on every server on a reserved port, http or https, none when absent"
+    },
     "wait_jetstream": {
       "type": "number",
       "maximum": 300,

@@ -61,6 +61,17 @@ type TLSMaterial struct {
 	ClientKeyPEM  string `json:"client_key_pem,omitempty" jsonschema_description:"The PEM of the issued client key, for mutual TLS only"`
 }
 
+// The schemes a managed server's monitoring endpoint is served with: the
+// values of a create request's Monitoring, and the names its port is reported
+// under in ManagedServer.Ports.
+const (
+	// MonitoringHTTP serves the monitoring endpoint over plain HTTP.
+	MonitoringHTTP = "http"
+	// MonitoringHTTPS serves the monitoring endpoint over HTTPS, with the
+	// instance's TLS.
+	MonitoringHTTPS = "https"
+)
+
 type CreateServerRequest struct {
 	Type        string            `json:"type,omitempty" jsonschema_description:"The type id of the request"`
 	JetStream   bool              `json:"jetstream" jsonschema_description:"Enables JetStream on the server"`
@@ -84,6 +95,14 @@ type CreateServerRequest struct {
 	// listener, which Port then reports. It needs an agent that declares the
 	// toxics capability.
 	Toxics bool `json:"toxics,omitempty" jsonschema_description:"Fronts the server's client listener with an agent proxy so toxics can act on it"`
+	// Monitoring opens the nats-server monitoring endpoint on the server, on
+	// a port reserved for it that Ports reports under the scheme's name.
+	// MonitoringHTTP serves it as http_port and MonitoringHTTPS as https_port;
+	// a custom template renders the port itself from .HTTPPort or .HTTPSPort,
+	// and is refused with 007 when it does not reference it. Empty opens none.
+	// MonitoringHTTPS needs TLS on the instance: generated tls, a tls snippet,
+	// or a custom template that sets it.
+	Monitoring string `json:"monitoring,omitempty" jsonschema:"enum=http,enum=https" jsonschema_description:"Opens the monitoring endpoint on the server on a reserved port, http or https, none when absent"`
 	// WaitJetStream is how long, in seconds, the create waits once its
 	// servers are ready for JetStream to take requests: every server answers
 	// with JetStream enabled and the same meta leader, which lists every other
@@ -129,6 +148,14 @@ type CreateClusterRequest struct {
 	// through proxies of the instance's agent, which Links lists. It needs an
 	// agent that declares the toxics capability.
 	Toxics bool `json:"toxics,omitempty" jsonschema_description:"Sends every route and every node's clients through agent proxies so toxics can act on them"`
+	// Monitoring opens the nats-server monitoring endpoint on every server, on
+	// a port reserved for it that Ports reports under the scheme's name.
+	// MonitoringHTTP serves it as http_port and MonitoringHTTPS as https_port;
+	// a custom template renders the port itself from .HTTPPort or .HTTPSPort,
+	// and is refused with 007 when it does not reference it. Empty opens none.
+	// MonitoringHTTPS needs TLS on the instance: generated tls, a tls snippet,
+	// or a custom template that sets it.
+	Monitoring string `json:"monitoring,omitempty" jsonschema:"enum=http,enum=https" jsonschema_description:"Opens the monitoring endpoint on every server on a reserved port, http or https, none when absent"`
 	// WaitJetStream is how long, in seconds, the create waits once its
 	// servers are ready for JetStream to take requests: every server answers
 	// with JetStream enabled and the same meta leader, which lists every other
@@ -171,6 +198,14 @@ type CreateSuperClusterRequest struct {
 	// node's clients through proxies of the instance's agent, which Links lists.
 	// It needs an agent that declares the toxics capability.
 	Toxics bool `json:"toxics,omitempty" jsonschema_description:"Sends every route, every gateway and every node's clients through agent proxies so toxics can act on them"`
+	// Monitoring opens the nats-server monitoring endpoint on every server, on
+	// a port reserved for it that Ports reports under the scheme's name.
+	// MonitoringHTTP serves it as http_port and MonitoringHTTPS as https_port;
+	// a custom template renders the port itself from .HTTPPort or .HTTPSPort,
+	// and is refused with 007 when it does not reference it. Empty opens none.
+	// MonitoringHTTPS needs TLS on the instance: generated tls, a tls snippet,
+	// or a custom template that sets it.
+	Monitoring string `json:"monitoring,omitempty" jsonschema:"enum=http,enum=https" jsonschema_description:"Opens the monitoring endpoint on every server on a reserved port, http or https, none when absent"`
 	// WaitJetStream is how long, in seconds, the create waits once its
 	// servers are ready for JetStream to take requests: every server answers
 	// with JetStream enabled and the same meta leader, which lists every other
@@ -223,7 +258,7 @@ type ManagedServer struct {
 	// Port is the server's client port, or the port of its client proxy for an
 	// instance created with toxics.
 	Port  int            `json:"port" jsonschema_description:"The client port, or the port of the client proxy for an instance created with toxics"`
-	Ports map[string]int `json:"ports,omitempty" jsonschema_description:"Further ports by listener name, such as cluster and trace"`
+	Ports map[string]int `json:"ports,omitempty" jsonschema_description:"Further ports by listener name, such as cluster, websocket, trace or http"`
 	URL   string         `json:"url,omitempty" jsonschema_description:"The URL clients dial"`
 	// Advertise is the configured client_advertise host for this server, or empty
 	// when the node advertises nothing. Clients prefer it over the management
@@ -234,6 +269,10 @@ type ManagedServer struct {
 	// of an instance created with trace capture enabled. Set client-side from
 	// Ports["trace"]; empty when not traced.
 	TraceURL string `json:"trace_url,omitempty" jsonschema_description:"The URL of the server's capture proxy, set client-side from the trace port"`
+	// MonitorURL is the URL of the server's monitoring endpoint, for every
+	// server of an instance created with monitoring. Set client-side from
+	// Ports["http"] or Ports["https"]; empty without monitoring.
+	MonitorURL string `json:"monitor_url,omitempty" jsonschema_description:"The URL of the server's monitoring endpoint, set client-side from the http or https port"`
 	// Version is the server version the node runs, in its backend's own version
 	// string. Set by status only; empty when the node could not report it.
 	Version string `json:"version,omitempty" jsonschema_description:"The server version the node runs, set by status only"`
@@ -295,6 +334,7 @@ type InstanceSummary struct {
 	Trace       bool      `json:"trace,omitempty" jsonschema_description:"Whether the instance was created with trace, which implies a proxy"`
 	Proxy       bool      `json:"proxy,omitempty" jsonschema_description:"Whether the instance was created with a proxy and no trace"`
 	Toxics      bool      `json:"toxics,omitempty" jsonschema_description:"Whether the instance was created with toxics"`
+	Monitoring  string    `json:"monitoring,omitempty" jsonschema:"enum=http,enum=https" jsonschema_description:"The scheme of the monitoring endpoint the instance was created with, http or https, absent without monitoring"`
 }
 
 // ListRequest is the request of the list endpoint, which reads nothing from
