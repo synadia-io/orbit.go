@@ -70,7 +70,7 @@ Servers are rendered from a built-in NATS config template; `snippets` inject con
 and `template` replaces the whole body. `snippets` is a `{key: body}` map keyed by extension-point name
 (`accounts`, `websocket`, …), and the service derives listener-port reservations from those keys: when
 `websocket`, `mqtt` or `leafnode` is present, a TCP port under the same name is reserved and surfaces on
-`ManagedServer.ports[<name>]`.
+`ManagedServer.ports[<name>]`. A create given `monitoring` reserves one under `http` or `https` the same way.
 
 ### Names and sizes
 
@@ -141,6 +141,35 @@ Given names, the `<cluster>-n<i>` servers of a named cluster and every node's di
   existing one for a reconnect of it, and closes the existing one. Two default-named instances that solicit
   leafnodes into the same hub account, such as two `n1` servers or two `c1` clusters, keep replacing each other's
   connection and never both stay connected. Name them apart with `name`, `cluster_name` or `server_names`.
+
+### Monitoring
+
+A create given `monitoring` opens the nats-server monitoring endpoint (`/varz`, `/connz`, `/jsz` and the rest) on
+every server, on a port reserved for it from the service's range. `"http"` renders `http_port` and `"https"`
+`https_port`, and each server reports the port under the scheme's name, `ports["http"]` or `ports["https"]`, in the
+create response and in status. List and the `created` event report the scheme as `monitoring`. Every create endpoint
+takes it:
+
+```json
+{"servers": 3, "monitoring": "https", "tls": {"mode": "server"}}
+```
+
+The listener binds every interface, like the client listener, and is never proxied: `trace`, `proxy` and `toxics`
+leave it alone, so a server unplugged by a `cut` still answers on it. Its port stays the same through stop, start,
+update and reload, and an update cannot turn monitoring on or off. A create whose monitoring port is taken before its
+server binds it runs again with fresh ports, as for any other listener.
+
+`https` serves the endpoint with the instance's `tls {}` block, so it needs TLS: generated `tls`, a `tls` snippet, or
+a custom `template`, which is trusted to set it. Without any of them the create is refused with `002`, and so is an
+update that leaves an https server without any of them, such as one that drops the `tls` snippet the server depends
+on. Under generated TLS, an update whose `template` does not reference `.TLSInclude` is refused with `007`.
+nats-server serves monitoring without client authentication, so under generated TLS in `mutual` mode the CA alone is
+enough to dial it; a client certificate that is offered is accepted. Generated TLS keeps the client ports TLS-only; a
+test that also wants plain NATS clients adds `allow_non_tls: true` with the `top` snippet.
+
+The built-in template renders the port from `.HTTPPort` or `.HTTPSPort`, at most one of which is set. A custom
+`template` must reference the one of its scheme, or the create, and an update of one of its servers, is refused with
+`007`. An unknown scheme is refused with `001`.
 
 ### Waiting for JetStream
 
@@ -336,9 +365,9 @@ into one result. The request and reply are the
 
 | Subject                       | Description                                                                 |
 |-------------------------------|-----------------------------------------------------------------------------|
-| `tester.create.server`        | Creates a single server. Optional `name`, `snippets`, `template`, `trace`, `proxy`, `toxics`, `wait_jetstream`, `system_credentials`. |
-| `tester.create.cluster`       | Creates a cluster of `servers` or `server_names`. Optional `cluster_name`, `snippets`, `template`, `trace`, `proxy`, `toxics`, `wait_jetstream`, `system_credentials`. |
-| `tester.create.super-cluster` | Creates a super-cluster of `clusters` and `servers`, or of a `cluster_list`. Optional `snippets`, `template`, `trace`, `proxy`, `toxics`, `wait_jetstream`, `system_credentials`. |
+| `tester.create.server`        | Creates a single server. Optional `name`, `snippets`, `template`, `trace`, `proxy`, `toxics`, `monitoring`, `wait_jetstream`, `system_credentials`. |
+| `tester.create.cluster`       | Creates a cluster of `servers` or `server_names`. Optional `cluster_name`, `snippets`, `template`, `trace`, `proxy`, `toxics`, `monitoring`, `wait_jetstream`, `system_credentials`. |
+| `tester.create.super-cluster` | Creates a super-cluster of `clusters` and `servers`, or of a `cluster_list`. Optional `snippets`, `template`, `trace`, `proxy`, `toxics`, `monitoring`, `wait_jetstream`, `system_credentials`. |
 | `tester.stop.server`          | Stops a running server by name. Optional `instance_id`.                     |
 | `tester.start.server`         | Starts a previously-stopped server by name. Optional `instance_id`.         |
 | `tester.stop.instance`        | Stops every server in an instance, keeping config and storage.              |
@@ -353,7 +382,7 @@ into one result. The request and reply are the
 | `tester.toxic.clear`          | Removes every toxic of an instance.                                         |
 | `tester.toxic.report`         | Lists every link with its toxics, and every toxic with its links.          |
 | `tester.status`               | Status of every instance, its `shaping_sets`, `links` and `toxics`; optional `instance_id`. |
-| `tester.list`                 | Lightweight summary of every instance: id, description, kind, cluster, server count, created time, and the `jetstream`, `trace`, `proxy` and `toxics` it was created with. |
+| `tester.list`                 | Lightweight summary of every instance: id, description, kind, cluster, server count, created time, and the `jetstream`, `trace`, `proxy`, `toxics` and `monitoring` it was created with. |
 | `tester.destroy`              | Tears down a single instance by `instance_id`.                              |
 | `tester.reset`                | Tears down **every** instance — CI-style global wipe.                       |
 | `tester.clock`                | Reports each participant's clock against the service host's. Optional `extra` clock subjects. |
