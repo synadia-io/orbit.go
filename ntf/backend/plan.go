@@ -128,7 +128,8 @@ type NodePlan struct {
 // Listener is a port a node accepts connections on.
 type Listener struct {
 	// Name is the kind of listener: "client", "cluster", "gateway",
-	// "websocket", "mqtt" or "leafnode".
+	// "websocket", "mqtt", "leafnode", or the monitoring listener, named after
+	// its scheme, "http" or "https".
 	Name string
 
 	// Endpoint is where the listener is reached, as the node's config renders

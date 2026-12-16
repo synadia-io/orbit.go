@@ -99,6 +99,10 @@ type instanceSpec struct {
 	// address for routes and gateways.
 	Toxics bool
 
+	// Monitoring is the scheme every node serves its monitoring endpoint
+	// with, "http" or "https", on a listener of that name. Empty serves none.
+	Monitoring string
+
 	// JetStreamWait is how the create waits for JetStream once its nodes are
 	// published, before it answers. Nil answers at once. The planner never
 	// reads it.

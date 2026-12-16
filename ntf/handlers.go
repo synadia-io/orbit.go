@@ -194,6 +194,12 @@ gateway {
 {{ if .Snippets.websocket }}include "{{ .Snippets.websocket }}"{{ end }}
 {{ if .Snippets.mqtt }}include "{{ .Snippets.mqtt }}"{{ end }}
 {{ if .Snippets.leafnode }}include "{{ .Snippets.leafnode }}"{{ end }}
+{{- if .HTTPPort }}
+http_port: {{ .HTTPPort }}
+{{- end }}
+{{- if .HTTPSPort }}
+https_port: {{ .HTTPSPort }}
+{{- end }}
 
 {{ if .Snippets.system_account }}include "{{ .Snippets.system_account }}"{{ else }}system_account: "$SYS"{{ end }}
 {{ if .Snippets.authorization }}include "{{ .Snippets.authorization }}"{{ else }}no_auth_user: user1{{ end }}
@@ -624,6 +630,12 @@ func (s *Service) createServerAttempt(req micro.Request, final bool) (retry bool
 		return
 	}
 
+	refusal = monitoringRefusal(creq.Monitoring, creq.TLS != nil, creq.Snippets, creq.Template)
+	if refusal != nil {
+		req.Error(refusal.Code, refusal.Error(), nil)
+		return
+	}
+
 	mainTemplate := serverConfigTemplate
 	if creq.Template != "" {
 		mainTemplate = creq.Template
@@ -670,6 +682,7 @@ func (s *Service) createServerAttempt(req micro.Request, final bool) (retry bool
 		Proxy:         proxied,
 		StoreCaptures: creq.Trace,
 		Toxics:        creq.Toxics,
+		Monitoring:    creq.Monitoring,
 		JetStreamWait: wait,
 	}
 	setSpecTLS(&spec, creq.TLS)
@@ -835,12 +848,13 @@ func (s *Service) createFromSpec(req micro.Request, final bool, inst *instance, 
 		}
 
 		// The wire view of the node's listener ports. It is a map of its own, so
-		// the trace port added below never reaches the template data update
-		// validates against.
+		// the monitoring port added here and the trace port added below never
+		// reach the template data update validates against.
 		var ports map[string]int
 		if len(n.TemplateData.Ports) > 0 {
 			ports = maps.Clone(n.TemplateData.Ports)
 		}
+		ports = withMonitoringPort(ports, n.TemplateData)
 
 		// With toxics, clients reach the node through its client proxy, whose
 		// port is handed to the agent here, just before the agent call that
@@ -946,6 +960,7 @@ func (s *Service) createFromSpec(req micro.Request, final bool, inst *instance, 
 			Trace:       opts.trace,
 			Proxy:       opts.proxy,
 			Toxics:      opts.toxics,
+			Monitoring:  opts.monitoring,
 		})
 		for _, e := range ready {
 			s.publishEvent(inst, e)
@@ -1196,6 +1211,12 @@ func (s *Service) createClusterAttempt(req micro.Request, final bool) (retry boo
 		return
 	}
 
+	refusal = monitoringRefusal(creq.Monitoring, creq.TLS != nil, creq.Snippets, creq.Template)
+	if refusal != nil {
+		req.Error(refusal.Code, refusal.Error(), nil)
+		return
+	}
+
 	mainTemplate := serverConfigTemplate
 	if creq.Template != "" {
 		mainTemplate = creq.Template
@@ -1241,6 +1262,7 @@ func (s *Service) createClusterAttempt(req micro.Request, final bool) (retry boo
 		Proxy:         proxied,
 		StoreCaptures: creq.Trace,
 		Toxics:        creq.Toxics,
+		Monitoring:    creq.Monitoring,
 		JetStreamWait: wait,
 	}
 	setSpecTLS(&spec, creq.TLS)
@@ -1285,6 +1307,12 @@ func (s *Service) createSuperClusterAttempt(req micro.Request, final bool) (retr
 
 	if err := validateTLSRequest(creq.TLS, creq.Snippets, creq.Template); err != nil {
 		req.Error("007", err.Error(), nil)
+		return
+	}
+
+	refusal = monitoringRefusal(creq.Monitoring, creq.TLS != nil, creq.Snippets, creq.Template)
+	if refusal != nil {
+		req.Error(refusal.Code, refusal.Error(), nil)
 		return
 	}
 
@@ -1334,6 +1362,7 @@ func (s *Service) createSuperClusterAttempt(req micro.Request, final bool) (retr
 		Proxy:         proxied,
 		StoreCaptures: creq.Trace,
 		Toxics:        creq.Toxics,
+		Monitoring:    creq.Monitoring,
 		JetStreamWait: wait,
 	}
 	setSpecTLS(&spec, creq.TLS)
@@ -1702,9 +1731,10 @@ func (s *Service) updateServer(req micro.Request) {
 
 	// The template data's Ports is the listener set the running config was
 	// rendered with. ms.ports is the wire view, which also carries the capture
-	// proxy's port for a traced server; validating against that would reject
-	// every update of a traced server, since no snippet can ever produce a
-	// "trace" listener.
+	// proxy's port for a traced server and the monitoring port for a monitored
+	// one; validating against that would reject every update of such a
+	// server, since no snippet can ever produce a "trace", "http" or "https"
+	// listener.
 	if err := validateListenerPortSet(creq.Snippets, node.TemplateData.Ports); err != nil {
 		req.Error("008", err.Error(), nil)
 		return
@@ -1723,6 +1753,17 @@ func (s *Service) updateServer(req micro.Request) {
 			req.Error("007", err.Error(), nil)
 			return
 		}
+	}
+
+	// The revision renders the monitoring port from the node's template data,
+	// so it is checked as a create is: a custom template must reference the
+	// port, and https keeps needing TLS, which an update that drops the tls
+	// snippet would take away.
+	monitoring, _ := monitoringOf(node.TemplateData)
+	refusal := monitoringRefusal(monitoring, node.TemplateData.TLS != nil, creq.Snippets, creq.Template)
+	if refusal != nil {
+		req.Error(refusal.Code, refusal.Error(), nil)
+		return
 	}
 
 	mainTmpl := serverConfigTemplate
@@ -2032,6 +2073,7 @@ func (s *Service) list(req micro.Request) {
 			Trace:       inst.options.trace,
 			Proxy:       inst.options.proxy,
 			Toxics:      inst.options.toxics,
+			Monitoring:  inst.options.monitoring,
 		})
 	}
 	s.mu.Unlock()
@@ -2768,6 +2810,13 @@ type templateData struct {
 
 	// Caller-declared listener ports, keyed by listener name (.Ports.<name>).
 	Ports map[string]int
+
+	// HTTPPort and HTTPSPort hold the port of the node's monitoring endpoint,
+	// which the built-in template renders as http_port or https_port. The
+	// instance's monitoring scheme sets at most one; without monitoring both
+	// are zero.
+	HTTPPort  int
+	HTTPSPort int
 
 	// User-supplied snippet include paths, keyed by extension-point name.
 	// Always non-nil so {{ if .Snippets.foo }} guards never index a nil map.

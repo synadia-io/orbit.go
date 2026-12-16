@@ -62,6 +62,13 @@ var goldenSnippets = map[string]string{
 `,
 }
 
+// goldenMonitoringSnippets are the snippets of the monitoring case: the mqtt
+// and leafnode ones of goldenSnippets, which need neither TLS nor JetStream.
+var goldenMonitoringSnippets = map[string]string{
+	"mqtt":     goldenSnippets["mqtt"],
+	"leafnode": goldenSnippets["leafnode"],
+}
+
 // goldenCustomSnippets are the snippets of the custom template case, which has
 // no generated TLS.
 var goldenCustomSnippets = map[string]string{
@@ -297,6 +304,43 @@ func goldenCases() []goldenCase {
 				Snippets:     goldenNamedSnippets,
 				MainTemplate: serverConfigTemplate,
 				Toxics:       true,
+			},
+		},
+		{
+			name:    "server-monitoring",
+			subject: "tester.create.server",
+			req: api.CreateServerRequest{
+				Description: "golden server with monitoring",
+				Snippets:    goldenMonitoringSnippets,
+				Monitoring:  api.MonitoringHTTP,
+			},
+			spec: instanceSpec{
+				Kind:         "server",
+				Servers:      1,
+				Description:  "golden server with monitoring",
+				Snippets:     goldenMonitoringSnippets,
+				MainTemplate: serverConfigTemplate,
+				Monitoring:   api.MonitoringHTTP,
+			},
+		},
+		{
+			name:    "cluster-monitoring-https",
+			subject: "tester.create.cluster",
+			req: api.CreateClusterRequest{
+				Servers:     2,
+				Description: "golden cluster with https monitoring",
+				TLS:         &api.TLSOptions{Mode: api.TLSModeMutual},
+				Monitoring:  api.MonitoringHTTPS,
+			},
+			spec: instanceSpec{
+				Kind:          "cluster",
+				Servers:       2,
+				Description:   "golden cluster with https monitoring",
+				MainTemplate:  serverConfigTemplate,
+				AdvertiseHost: "localhost",
+				TLS:           true,
+				TLSMutual:     true,
+				Monitoring:    api.MonitoringHTTPS,
 			},
 		},
 	}

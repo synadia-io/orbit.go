@@ -1331,6 +1331,17 @@ func TestStopInstanceNotFound(t *testing.T) {
 func takePortHook(t *testing.T, take func(call int) bool) *atomic.Int32 {
 	t.Helper()
 
+	return takeListenerHook(t, func(o *server.Options) int { return o.Port }, take)
+}
+
+// takeListenerHook sets beforeServerStart to bind the port that port picks
+// from the starting server's options on the calls take selects, the way
+// another program takes the port between the service releasing its
+// reservation and the server binding it. It returns the number of servers
+// started so far, and undoes everything when the test ends.
+func takeListenerHook(t *testing.T, port func(*server.Options) int, take func(call int) bool) *atomic.Int32 {
+	t.Helper()
+
 	var calls atomic.Int32
 	var mu sync.Mutex
 	var held []net.Listener
@@ -1341,9 +1352,10 @@ func takePortHook(t *testing.T, take func(call int) bool) *atomic.Int32 {
 			return
 		}
 
-		ln, err := net.Listen("tcp", net.JoinHostPort("0.0.0.0", strconv.Itoa(opts.Port)))
+		p := port(opts)
+		ln, err := net.Listen("tcp", net.JoinHostPort("0.0.0.0", strconv.Itoa(p)))
 		if err != nil {
-			t.Errorf("hook could not take port %d: %v", opts.Port, err)
+			t.Errorf("hook could not take port %d: %v", p, err)
 			return
 		}
 

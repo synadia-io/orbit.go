@@ -68,6 +68,11 @@ type InstanceAction struct {
 	// Toxics reports the instance was created with toxics. Set on created.
 	Toxics bool `json:"toxics,omitempty"`
 
+	// Monitoring is the scheme of the monitoring endpoint the instance was
+	// created with, http or https, and empty without monitoring. Set on
+	// created.
+	Monitoring string `json:"monitoring,omitempty"`
+
 	// Reason is the request that destroyed the instance. Set on destroyed.
 	Reason DestroyReason `json:"reason,omitempty"`
 }

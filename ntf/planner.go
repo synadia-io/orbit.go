@@ -355,12 +355,14 @@ func planTLS(plan *instancePlan, spec instanceSpec, instanceDir string) (*tlsIns
 // reserveListeners asks place for the address of every listener of every node
 // of plan, in this order:
 //
-//   - a server: its client listener, then its snippet listeners;
+//   - a server: its client listener, then its snippet listeners, then its
+//     monitoring listener;
 //   - a cluster: every node's cluster listener, then node by node its client
-//     listener and snippet listeners;
+//     listener, then its snippet listeners, then its monitoring listener;
 //   - a super-cluster: every gateway listener of every cluster, then cluster by
-//     cluster that cluster's cluster listeners followed by its nodes' client and
-//     snippet listeners, node by node.
+//     cluster that cluster's cluster listeners followed by, node by node, each
+//     node's client listener, then its snippet listeners, then its monitoring
+//     listener.
 //
 // Each node's listeners are added to it as they are handed back.
 func reserveListeners(plan *instancePlan, spec instanceSpec, place backend.Placement) error {
@@ -384,6 +386,12 @@ func reserveListeners(plan *instancePlan, spec instanceSpec, place backend.Place
 			err := reserve(n, name)
 			if err != nil {
 				return fmt.Errorf("listener %q: %w", name, err)
+			}
+		}
+		if spec.Monitoring != "" {
+			err := reserve(n, spec.Monitoring)
+			if err != nil {
+				return fmt.Errorf("listener %q: %w", spec.Monitoring, err)
 			}
 		}
 		return nil
@@ -611,6 +619,12 @@ func planTemplateData(plan *instancePlan, n *nodePlan, spec instanceSpec, dir, s
 		if ok {
 			td.Ports[name] = l.Endpoint.Port
 		}
+	}
+	if l, ok := findListener(n, api.MonitoringHTTP); ok {
+		td.HTTPPort = l.Endpoint.Port
+	}
+	if l, ok := findListener(n, api.MonitoringHTTPS); ok {
+		td.HTTPSPort = l.Endpoint.Port
 	}
 
 	// With toxics, clients are told the node's client proxy, on the advertise

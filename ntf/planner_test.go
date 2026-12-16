@@ -14,6 +14,7 @@
 package ntf
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -25,6 +26,7 @@ import (
 	"github.com/nats-io/nats-server/v2/server"
 	"github.com/nats-io/nuid"
 
+	"github.com/synadia-io/orbit.go/ntf/api"
 	"github.com/synadia-io/orbit.go/ntf/backend"
 )
 
@@ -154,11 +156,35 @@ func TestPlanInstanceReservationOrder(t *testing.T) {
 		return []string{dir + "/client", dir + "/websocket", dir + "/leafnode"}
 	}
 
+	monitoredNode := func(dir string) []string { return append(node(dir), dir+"/http") }
+
 	tests := []struct {
 		name string
 		spec instanceSpec
 		want []string
 	}{
+		{
+			name: "server with monitoring",
+			spec: instanceSpec{Kind: "server", Servers: 1, Monitoring: api.MonitoringHTTP},
+			want: monitoredNode("n1"),
+		},
+		{
+			name: "cluster with monitoring",
+			spec: instanceSpec{Kind: "cluster", Servers: 3, Monitoring: api.MonitoringHTTP},
+			want: slices.Concat(
+				[]string{"n1/cluster", "n2/cluster", "n3/cluster"},
+				monitoredNode("n1"), monitoredNode("n2"), monitoredNode("n3"),
+			),
+		},
+		{
+			name: "super-cluster with monitoring",
+			spec: instanceSpec{Kind: "super-cluster", Servers: 2, Clusters: 2, Monitoring: api.MonitoringHTTP},
+			want: slices.Concat(
+				[]string{"c1-n1/gateway", "c1-n2/gateway", "c2-n1/gateway", "c2-n2/gateway"},
+				[]string{"c1-n1/cluster", "c1-n2/cluster"}, monitoredNode("c1-n1"), monitoredNode("c1-n2"),
+				[]string{"c2-n1/cluster", "c2-n2/cluster"}, monitoredNode("c2-n1"), monitoredNode("c2-n2"),
+			),
+		},
 		{
 			name: "server",
 			spec: instanceSpec{Kind: "server", Servers: 1},
@@ -198,6 +224,88 @@ func TestPlanInstanceReservationOrder(t *testing.T) {
 
 			if !slices.Equal(place.calls, tt.want) {
 				t.Errorf("listener addresses asked for in order\n%v\nwant\n%v", place.calls, tt.want)
+			}
+		})
+	}
+}
+
+// TestPlanInstanceMonitoring proves a monitored instance reserves a listener
+// named after its scheme on every node, after the node's client and snippet
+// listeners, hands its port to the template data under the scheme's field and
+// renders it as http_port or https_port, and that an instance without
+// monitoring reserves and renders neither.
+func TestPlanInstanceMonitoring(t *testing.T) {
+	tests := []struct {
+		monitoring string
+		directive  string
+	}{
+		{"", ""},
+		{api.MonitoringHTTP, "http_port"},
+		{api.MonitoringHTTPS, "https_port"},
+	}
+
+	for _, tt := range tests {
+		t.Run("monitoring="+cmp.Or(tt.monitoring, "none"), func(t *testing.T) {
+			id := nuid.Next()
+			place := newFakePlacement(id)
+			spec := instanceSpec{
+				Kind:         "cluster",
+				Servers:      2,
+				Snippets:     map[string]string{"websocket": "", "leafnode": ""},
+				MainTemplate: serverConfigTemplate,
+				Monitoring:   tt.monitoring,
+			}
+
+			plan, err := planInstance(spec, id, place, server.VERSION)
+			if err != nil {
+				t.Fatalf("planInstance: %v", err)
+			}
+
+			for _, n := range plan.nodes {
+				var names []string
+				for _, l := range n.Listeners {
+					names = append(names, l.Name)
+				}
+				want := []string{"cluster", "client", "websocket", "leafnode"}
+				if tt.monitoring != "" {
+					want = append(want, tt.monitoring)
+				}
+				if !slices.Equal(names, want) {
+					t.Errorf("%s listeners %v, want %v", n.Name, names, want)
+				}
+
+				td := n.TemplateData
+				config := string(n.Config)
+
+				if tt.monitoring == "" {
+					if td.HTTPPort != 0 || td.HTTPSPort != 0 {
+						t.Errorf("%s template data has HTTPPort %d and HTTPSPort %d, want neither", n.Name, td.HTTPPort, td.HTTPSPort)
+					}
+					if strings.Contains(config, "http_port") || strings.Contains(config, "https_port") {
+						t.Errorf("%s config renders a monitoring port:\n%s", n.Name, config)
+					}
+					continue
+				}
+
+				port := listenerOf(n, tt.monitoring).Endpoint.Port
+				gotHTTP, gotHTTPS := td.HTTPPort, td.HTTPSPort
+				wantHTTP, wantHTTPS := 0, 0
+				if tt.monitoring == api.MonitoringHTTP {
+					wantHTTP = port
+				} else {
+					wantHTTPS = port
+				}
+				if gotHTTP != wantHTTP || gotHTTPS != wantHTTPS {
+					t.Errorf("%s HTTPPort %d HTTPSPort %d, want %d and %d", n.Name, gotHTTP, gotHTTPS, wantHTTP, wantHTTPS)
+				}
+
+				line := fmt.Sprintf("\n%s: %d\n", tt.directive, port)
+				if !strings.Contains(config, line) {
+					t.Errorf("%s config does not render %q:\n%s", n.Name, strings.TrimSpace(line), config)
+				}
+				if !strings.Contains(config, ".conf\"\n"+tt.directive+": ") {
+					t.Errorf("%s config does not put %s on the line after the leafnode include:\n%s", n.Name, tt.directive, config)
+				}
 			}
 		})
 	}

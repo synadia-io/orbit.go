@@ -301,24 +301,26 @@ type instance struct {
 	eventsSeq uint64
 }
 
-// createOptions are the jetstream, trace, proxy and toxics options of the
-// create request an instance was created from. Since trace implies the proxy,
-// proxy is set only for an instance created with a proxy and no trace, so at
-// most one of trace and proxy is set.
+// createOptions are the jetstream, trace, proxy, toxics and monitoring
+// options of the create request an instance was created from. Since trace
+// implies the proxy, proxy is set only for an instance created with a proxy
+// and no trace, so at most one of trace and proxy is set.
 type createOptions struct {
-	jetstream bool
-	trace     bool
-	proxy     bool
-	toxics    bool
+	jetstream  bool
+	trace      bool
+	proxy      bool
+	toxics     bool
+	monitoring string
 }
 
 // specOptions returns the create options of spec.
 func specOptions(spec instanceSpec) createOptions {
 	return createOptions{
-		jetstream: spec.JetStream,
-		trace:     spec.Proxy && spec.StoreCaptures,
-		proxy:     spec.Proxy && !spec.StoreCaptures,
-		toxics:    spec.Toxics,
+		jetstream:  spec.JetStream,
+		trace:      spec.Proxy && spec.StoreCaptures,
+		proxy:      spec.Proxy && !spec.StoreCaptures,
+		toxics:     spec.Toxics,
+		monitoring: spec.Monitoring,
 	}
 }
 

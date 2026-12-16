@@ -1,0 +1,59 @@
+=== n1/config.cfg
+
+
+server_name: "n1"
+port: <PORT1>
+
+
+log_file: "<INSTANCE_DIR>/n1/server.log"
+
+
+
+
+
+
+
+
+
+
+
+include "snippets/mqtt.conf"
+include "snippets/leafnode.conf"
+http_port: <PORT2>
+
+system_account: "$SYS"
+no_auth_user: user1
+
+accounts {
+	USERS1 {
+		users = [ { user: "user1", pass: "password" } ]
+		jetstream: false
+	}
+	USERS2 {
+		users = [ { user: "user2", pass: "password" } ]
+		jetstream: false
+	}
+	USERS3 {
+		users = [ { user: "user3", pass: "password" } ]
+		jetstream: false
+	}
+	USERS4 {
+		users = [ { user: "user4", pass: "password" } ]
+		jetstream: false
+	}
+	USERS5 {
+		users = [ { user: "user5", pass: "password" } ]
+		jetstream: false
+	}
+	$SYS { users = [ { user: "system", pass: "password" } ] }
+}
+=== n1/snippets/leafnode.conf
+leafnodes {
+	port: <PORT3>
+}
+
+=== n1/snippets/mqtt.conf
+mqtt {
+	port: <PORT4>
+}
+

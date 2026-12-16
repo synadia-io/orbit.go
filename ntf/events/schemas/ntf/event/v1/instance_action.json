@@ -84,6 +84,14 @@
       "type": "boolean",
       "description": "Whether the instance was created with toxics, set on created"
     },
+    "monitoring": {
+      "type": "string",
+      "enum": [
+        "http",
+        "https"
+      ],
+      "description": "The scheme of the monitoring endpoint the instance was created with, set on created"
+    },
     "reason": {
       "type": "string",
       "description": "The request that destroyed the instance, set on destroyed",

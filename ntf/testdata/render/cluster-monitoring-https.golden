@@ -1,0 +1,144 @@
+=== n1/config.cfg
+
+
+server_name: "n1"
+port: <PORT1>
+
+client_advertise: "localhost:<PORT1>"
+
+
+log_file: "<INSTANCE_DIR>/n1/server.log"
+
+
+
+
+
+cluster {
+	name: "c1"
+	port: <PORT2>
+	routes: [
+
+"nats://localhost:<PORT2>"
+
+"nats://localhost:<PORT3>"
+
+	]
+}
+
+
+
+
+
+include "snippets/_tls_managed.conf"
+
+
+
+https_port: <PORT4>
+
+system_account: "$SYS"
+no_auth_user: user1
+
+accounts {
+	USERS1 {
+		users = [ { user: "user1", pass: "password" } ]
+		jetstream: false
+	}
+	USERS2 {
+		users = [ { user: "user2", pass: "password" } ]
+		jetstream: false
+	}
+	USERS3 {
+		users = [ { user: "user3", pass: "password" } ]
+		jetstream: false
+	}
+	USERS4 {
+		users = [ { user: "user4", pass: "password" } ]
+		jetstream: false
+	}
+	USERS5 {
+		users = [ { user: "user5", pass: "password" } ]
+		jetstream: false
+	}
+	$SYS { users = [ { user: "system", pass: "password" } ] }
+}
+=== n1/snippets/_tls_managed.conf
+tls {
+    cert_file: "<INSTANCE_DIR>/tls/server.crt"
+    key_file:  "<INSTANCE_DIR>/tls/server.key"
+    ca_file:   "<INSTANCE_DIR>/tls/ca.pem"
+    verify:    true
+    timeout:   2
+}
+
+=== n2/config.cfg
+
+
+server_name: "n2"
+port: <PORT5>
+
+client_advertise: "localhost:<PORT5>"
+
+
+log_file: "<INSTANCE_DIR>/n2/server.log"
+
+
+
+
+
+cluster {
+	name: "c1"
+	port: <PORT3>
+	routes: [
+
+"nats://localhost:<PORT2>"
+
+"nats://localhost:<PORT3>"
+
+	]
+}
+
+
+
+
+
+include "snippets/_tls_managed.conf"
+
+
+
+https_port: <PORT6>
+
+system_account: "$SYS"
+no_auth_user: user1
+
+accounts {
+	USERS1 {
+		users = [ { user: "user1", pass: "password" } ]
+		jetstream: false
+	}
+	USERS2 {
+		users = [ { user: "user2", pass: "password" } ]
+		jetstream: false
+	}
+	USERS3 {
+		users = [ { user: "user3", pass: "password" } ]
+		jetstream: false
+	}
+	USERS4 {
+		users = [ { user: "user4", pass: "password" } ]
+		jetstream: false
+	}
+	USERS5 {
+		users = [ { user: "user5", pass: "password" } ]
+		jetstream: false
+	}
+	$SYS { users = [ { user: "system", pass: "password" } ] }
+}
+=== n2/snippets/_tls_managed.conf
+tls {
+    cert_file: "<INSTANCE_DIR>/tls/server.crt"
+    key_file:  "<INSTANCE_DIR>/tls/server.key"
+    ca_file:   "<INSTANCE_DIR>/tls/ca.pem"
+    verify:    true
+    timeout:   2
+}
+

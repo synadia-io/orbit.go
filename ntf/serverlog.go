@@ -20,6 +20,7 @@ import (
 	"log/slog"
 	"net"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -54,15 +55,15 @@ type fatalGuard struct {
 }
 
 // Fatalf logs a fatal error without exiting and records the first one. A failure
-// to bind a listener is recorded as ErrServerListen, anything else as
-// ErrServerFatal.
+// to bind a listener, the monitoring listener included, is recorded as
+// ErrServerListen, anything else as ErrServerFatal.
 func (g *fatalGuard) Fatalf(format string, v ...any) {
 	msg := fmt.Sprintf(format, v...)
 	g.Logger.Errorf("Fatal: %s", msg)
 	g.log.Error("Server reported a fatal error", "server", g.name, "err", msg)
 
 	cause := ErrServerFatal
-	if isListenFailure(v) {
+	if isListenFailure(v) || isMonitorListenFailure(msg) {
 		cause = ErrServerListen
 	}
 
@@ -108,6 +109,14 @@ func isListenFailure(args []any) bool {
 	}
 
 	return false
+}
+
+// isMonitorListenFailure reports whether msg is nats-server's failure to bind
+// its monitoring listener. nats-server's startMonitoring returns the listen
+// error flattened into text with %v, and Start passes that to Fatalf, so
+// isListenFailure cannot find it.
+func isMonitorListenFailure(msg string) bool {
+	return strings.Contains(msg, "can't listen to the monitor port")
 }
 
 // guardServerLogger installs a fatalGuard as srv's logger, wrapping the logger

@@ -106,6 +106,7 @@ func examples() []Event {
 		&InstanceAction{Base: base(SourceService, 1), Action: InstanceCreated, Kind: "server", Backend: "inprocess", Description: "leader election test"},
 		&InstanceAction{Base: base(SourceService, 4), Action: InstanceDestroyed, Description: "leader election test", Reason: ReasonDestroy},
 		&InstanceAction{Base: base(SourceService, 1), Action: InstanceCreated, Kind: "cluster", Backend: "inprocess", JetStream: true, Proxy: true, Toxics: true},
+		&InstanceAction{Base: base(SourceService, 1), Action: InstanceCreated, Kind: "server", Backend: "inprocess", Monitoring: "https"},
 		&NodeAction{Base: base(SourceService, 2), Action: NodeStopped, Node: "n1", ServerName: "cluster-n1"},
 		&ShapingAction{Base: base(SourceAgent, 1), Action: ShapingApplied, Set: "slow"},
 		&ShapingAction{Base: base(SourceAgent, 6), Action: ShapingApplied, Set: "drop-n3", Server: "cluster-n3"},
@@ -296,6 +297,13 @@ func TestSchemasRefuseAndAllow(t *testing.T) {
 	err = Validate(created, v)
 	if !errors.Is(err, ErrInvalidEvent) {
 		t.Errorf("created without kind and backend: got %v, want ErrInvalidEvent", err)
+	}
+
+	monitored := &InstanceAction{Base: base(SourceService, 1), Action: InstanceCreated, Kind: "server", Backend: "inprocess", Monitoring: "ftp"}
+	monitored.Type = TypeInstanceAction
+	err = Validate(monitored, v)
+	if !errors.Is(err, ErrInvalidEvent) {
+		t.Errorf("created with monitoring ftp: got %v, want ErrInvalidEvent", err)
 	}
 
 	for _, flag := range []string{"jetstream", "trace", "proxy", "toxics"} {
